@@ -1,0 +1,357 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlazersTextureMaker!</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101116;color:white;font-family:Arial}
+header{text-align:center;background:#191c25;padding:22px;border-bottom:2px solid #ff963c}
+h1{color:#ff963c;margin:0}
+nav{display:flex;justify-content:center;gap:10px;padding:15px;flex-wrap:wrap}
+button{background:#292d3a;color:white;border:0;padding:11px 15px;border-radius:7px;cursor:pointer;font-weight:bold}
+button:hover{background:#ff963c;color:black}
+main{max-width:1100px;margin:20px auto;padding:12px;display:grid;grid-template-columns:220px 1fr;gap:15px}
+.panel{background:#191c25;padding:15px;border-radius:12px}
+h3{color:#ff963c}
+.assets{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.asset{background:#292d3a;padding:8px;text-align:center;border-radius:7px;cursor:pointer;font-size:12px}
+.asset.selected{border:2px solid #ff963c}
+.asset canvas{display:block;margin:auto}
+.preview{display:flex;justify-content:center;align-items:center;background:#101116;padding:20px;min-height:350px}
+#canvas{width:min(100%,384px);height:auto;aspect-ratio:1;image-rendering:pixelated;border:3px solid #ff963c;touch-action:none}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:15px}
+input[type=color]{width:48px;height:40px}
+input[type=range]{width:100%}
+.primary{background:#ff963c;color:black}
+.green{background:#299c68}
+.info{color:#999;font-size:13px}
+.share{max-width:1100px;margin:20px auto;background:#191c25;padding:20px;border-radius:12px}
+input[type=text]{width:100%;padding:12px;background:#101116;border:1px solid #555;color:white;border-radius:7px;margin:10px 0}
+@media(max-width:650px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<h1>BlazersTextureMaker!</h1>
+<p>Create your own pixel textures.</p>
+</header>
+
+<nav>
+<button onclick="show('blocks',this)" class="primary">Blocks</button>
+<button onclick="show('items',this)">Items</button>
+<button onclick="show('all',this)">All Assets</button>
+</nav>
+
+<main>
+<aside class="panel">
+<h3>Texture Library</h3>
+<div class="assets" id="assets"></div>
+</aside>
+
+<section class="panel">
+<h3 id="title">Grass Block</h3>
+<p class="info">16 x 16 Pixel Editor</p>
+<div class="preview">
+<canvas id="canvas" width="16" height="16"></canvas>
+</div>
+<div class="toolbar">
+<input type="color" id="color" value="#ff963c">
+<button onclick="tool='paint'">Paint</button>
+<button onclick="tool='erase'">Eraser</button>
+<button onclick="tool='fill'">Fill</button>
+<button onclick="undo()">Undo</button>
+<button onclick="reset()">Reset</button>
+</div>
+<p class="info">Brush size</p>
+<input type="range" id="brush" min="1" max="4" value="1">
+<div class="toolbar">
+<button class="primary" onclick="downloadOne()">Download PNG</button>
+<button class="green" onclick="downloadAll()">Download ALL ZIP</button>
+</div>
+<p id="status" class="info">Ready to create.</p>
+</section>
+</main>
+
+<section class="share">
+<h3>Share Your Texture Pack</h3>
+<p class="info">Name your pack and share it with friends.</p>
+<input id="packName" type="text" placeholder="Your texture pack name">
+<div class="toolbar">
+<button class="primary" onclick="share()">Share Pack</button>
+<button onclick="exportProject()">Export Project</button>
+<button onclick="document.getElementById('importFile').click()">Import Project</button>
+<input id="importFile" type="file" accept=".json" hidden onchange="importProject(event)">
+</div>
+<p id="shareStatus" class="info">Export your creations to share them.</p>
+</section>
+
+<script>
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+const color=document.getElementById("color");
+
+const blocks=["Grass Block","Dirt","Stone","Cobblestone","Bedrock","Sand","Oak Wood","Oak Planks","Glass","Bricks","Diamond Block","Gold Block","Iron Block","Emerald Block","Obsidian","Snow","Leaves","Ice","Coal Block","Redstone Block"];
+
+const items=["Diamond Sword","Diamond Pickaxe","Diamond Axe","Diamond Shovel","Iron Sword","Iron Pickaxe","Wooden Sword","Stone Sword","Bow","Arrow","Shield","Golden Apple","Diamond","Emerald","Gold Ingot","Iron Ingot","Stick","Torch","Fishing Rod","Bucket","Ender Pearl","Apple","Book","Compass"];
+
+const all=[...blocks,...items];
+
+const colors={
+"Grass Block":"#55a832","Dirt":"#80502d","Stone":"#888888",
+"Cobblestone":"#777777","Bedrock":"#333333","Sand":"#e4d18b",
+"Oak Wood":"#98612e","Oak Planks":"#b17b42","Glass":"#a8ddec",
+"Bricks":"#a94c3d","Diamond Block":"#32d9cc","Gold Block":"#f6ce32",
+"Iron Block":"#bfc5c8","Emerald Block":"#24b96b","Obsidian":"#29213e",
+"Snow":"#eeeeee","Leaves":"#367a35","Ice":"#9bdcf0",
+"Coal Block":"#252525","Redstone Block":"#c52f2f"
+};
+
+let textures={};
+let selected="Grass Block";
+let category="blocks";
+let tool="paint";
+let history=[];
+let painting=false;
+
+function makeTexture(name){
+let c=document.createElement("canvas");
+c.width=16;c.height=16;
+let x=c.getContext("2d");
+
+if(blocks.includes(name)){
+x.fillStyle=colors[name]||"#777";
+x.fillRect(0,0,16,16);
+for(let i=0;i<40;i++){
+x.fillStyle=Math.random()>.5?"#ffffff30":"#00000030";
+x.fillRect(Math.random()*16|0,Math.random()*16|0,1,1);
+}
+if(name==="Grass Block"){
+x.fillStyle="#75472b";x.fillRect(0,4,16,12);
+x.fillStyle="#55a832";x.fillRect(0,0,16,4);
+}
+}else{
+drawItem(x,name);
+}
+return c;
+}
+
+function drawItem(x,name){
+x.clearRect(0,0,16,16);
+let metal=name.includes("Diamond")?"#38dfdc":name.includes("Iron")?"#c6cbd0":"#b9a16a";
+let wood="#88542e";
+
+if(name.includes("Sword")){
+for(let i=0;i<8;i++){
+x.fillStyle=metal;x.fillRect(12-i,1+i,2,2);
+}
+x.fillStyle=metal;x.fillRect(3,10,8,2);
+x.fillStyle=wood;x.fillRect(2,12,3,3);
+}
+else if(name.includes("Pickaxe")){
+x.fillStyle=metal;x.fillRect(2,2,12,3);
+x.fillRect(4,4,3,3);
+x.fillStyle=wood;x.fillRect(7,5,2,10);
+}
+else if(name.includes("Axe")){
+x.fillStyle=metal;x.fillRect(3,2,8,6);
+x.fillStyle=wood;x.fillRect(7,5,3,10);
+}
+else if(name.includes("Shovel")){
+x.fillStyle=metal;x.fillRect(5,1,6,5);
+x.fillStyle=wood;x.fillRect(7,5,3,10);
+}
+else if(name==="Bow"){
+x.fillStyle=wood;x.fillRect(5,1,2,2);
+x.fillRect(8,3,2,10);x.fillRect(5,13,2,2);
+x.fillStyle="white";x.fillRect(7,2,1,12);
+}
+else{
+x.fillStyle=metal;x.fillRect(4,4,8,8);
+x.fillStyle="#ffffff77";x.fillRect(5,5,3,3);
+}
+}
+
+function save(){
+let c=document.createElement("canvas");
+c.width=16;c.height=16;
+c.getContext("2d").drawImage(canvas,0,0);
+textures[selected]=c;
+}
+
+function load(name){
+selected=name;
+if(!textures[name])textures[name]=makeTexture(name);
+ctx.clearRect(0,0,16,16);
+ctx.drawImage(textures[name],0,0);
+document.getElementById("title").textContent=name;
+document.getElementById("status").textContent="Editing "+name;
+render();
+}
+
+function render(){
+let list=document.getElementById("assets");
+list.innerHTML="";
+let names=category==="blocks"?blocks:category==="items"?items:all;
+names.forEach(name=>{
+let div=document.createElement("div");
+div.className="asset"+(name===selected?" selected":"");
+let mini=document.createElement("canvas");
+mini.width=16;mini.height=16;
+mini.style.width="42px";mini.style.height="42px";
+mini.style.imageRendering="pixelated";
+mini.getContext("2d").drawImage(textures[name]||makeTexture(name),0,0);
+div.appendChild(mini);
+div.appendChild(document.createTextNode(name));
+div.onclick=()=>{save();load(name)};
+list.appendChild(div);
+});
+}
+
+function show(type,button){
+save();category=type;
+document.querySelectorAll("nav button").forEach(b=>b.classList.remove("primary"));
+button.classList.add("primary");
+render();
+}
+
+function paint(e){
+let r=canvas.getBoundingClientRect();
+let px=Math.floor((e.clientX-r.left)/r.width*16);
+let py=Math.floor((e.clientY-r.top)/r.height*16);
+if(px<0||py<0||px>15||py>15)return;
+let size=+document.getElementById("brush").value;
+if(tool==="fill"){
+ctx.fillStyle=color.value;ctx.fillRect(0,0,16,16);
+}else if(tool==="erase"){
+ctx.clearRect(px,py,size,size);
+}else{
+ctx.fillStyle=color.value;ctx.fillRect(px,py,size,size);
+}
+save();
+}
+
+canvas.addEventListener("pointerdown",e=>{
+painting=true;
+canvas.setPointerCapture(e.pointerId);
+history.push(ctx.getImageData(0,0,16,16));
+paint(e);
+});
+canvas.addEventListener("pointermove",e=>{if(painting)paint(e)});
+canvas.addEventListener("pointerup",()=>painting=false);
+canvas.addEventListener("pointercancel",()=>painting=false);
+
+function undo(){
+let h=history.pop();
+if(h){ctx.putImageData(h,0,0);save()}
+}
+
+function reset(){
+textures[selected]=makeTexture(selected);
+load(selected);
+}
+
+function downloadOne(){
+save();
+let a=document.createElement("a");
+a.download=selected.toLowerCase().replaceAll(" ","_")+".png";
+a.href=canvas.toDataURL("image/png");
+a.click();
+}
+
+async function makeZip(){
+save();
+if(!window.JSZip){alert("ZIP library needs internet access.");return}
+let zip=new JSZip();
+let folder=zip.folder("BlazersTexturePack");
+let b=folder.folder("blocks");
+let i=folder.folder("items");
+
+for(let name of all){
+let c=textures[name]||makeTexture(name);
+let blob=await new Promise(resolve=>c.toBlob(resolve,"image/png"));
+let file=name.toLowerCase().replaceAll(" ","_")+".png";
+if(blocks.includes(name))b.file(file,blob);
+else i.file(file,blob);
+}
+folder.file("README.txt","Made with BlazersTextureMaker!");
+return zip.generateAsync({type:"blob"});
+}
+
+async function downloadAll(){
+document.getElementById("status").textContent="Creating ZIP...";
+let blob=await makeZip();if(!blob)return;
+let url=URL.createObjectURL(blob);
+let a=document.createElement("a");
+a.href=url;a.download="BlazersTexturePack.zip";a.click();
+URL.revokeObjectURL(url);
+document.getElementById("status").textContent="Downloaded!";
+}
+
+function exportProject(){
+save();
+let data={name:document.getElementById("packName").value,textures:{}};
+for(let name of all){
+let c=textures[name]||makeTexture(name);
+data.textures[name]=c.toDataURL();
+}
+let blob=new Blob([JSON.stringify(data)],{type:"application/json"});
+let url=URL.createObjectURL(blob);
+let a=document.createElement("a");
+a.href=url;a.download="BlazersProject.json";a.click();
+URL.revokeObjectURL(url);
+}
+
+async function importProject(e){
+let file=e.target.files[0];if(!file)return;
+try{
+let data=JSON.parse(await file.text());
+for(let name of all){
+if(!data.textures?.[name])continue;
+let img=new Image();
+await new Promise((resolve,reject)=>{
+img.onload=resolve;img.onerror=reject;
+img.src=data.textures[name];
+});
+let c=document.createElement("canvas");
+c.width=16;c.height=16;
+c.getContext("2d").drawImage(img,0,0,16,16);
+textures[name]=c;
+}
+document.getElementById("packName").value=data.name||"";
+load(selected);
+document.getElementById("shareStatus").textContent="Project imported!";
+}catch(e){alert("Invalid project file")}
+e.target.value="";
+}
+
+async function share(){
+document.getElementById("shareStatus").textContent="Preparing ZIP...";
+let blob=await makeZip();if(!blob)return;
+let file=new File([blob],"BlazersTexturePack.zip",{type:"application/zip"});
+if(navigator.share&&navigator.canShare?.({files:[file]})){
+try{
+await navigator.share({
+title:document.getElementById("packName").value||"BlazersTextureMaker",
+files:[file]
+});
+document.getElementById("shareStatus").textContent="Share opened!";
+}catch(e){
+document.getElementById("shareStatus").textContent="Share cancelled.";
+}
+}else{
+document.getElementById("shareStatus").textContent="Downloading ZIP so you can share it manually.";
+let url=URL.createObjectURL(blob);
+let a=document.createElement("a");
+a.href=url;a.download="BlazersTexturePack.zip";a.click();
+URL.revokeObjectURL(url);
+}
+}
+
+load(selected);
+</script>
+</body>
+</html>
